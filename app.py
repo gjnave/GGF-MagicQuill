@@ -17,6 +17,41 @@ from engine import ENGINE, APP, image_data, read_image
 
 LOCAL = PHONE = PHONE_ERROR = ""
 SETTINGS = load()
+ENGINE.shared = SETTINGS["mode"] != "local"
+import sys, subprocess, base64, html
+LOGO = base64.b64encode((APP / "ggf-brain-logo.png").read_bytes()).decode("ascii")
+
+
+def install_models(group):
+    if group not in ("editor", "suggestions", "all"):
+        raise gr.Error("Unknown model group")
+    ENGINE.begin("Verifying and downloading models…")
+    try:
+        ENGINE.release_models()
+        env = dict(os.environ, HF_HUB_OFFLINE="0", HF_HOME=str(APP / "runtime" / "huggingface"))
+        code = subprocess.call([sys.executable, "-u", str(APP / "download_models.py"), group], cwd=APP, env=env)
+        if code:
+            raise gr.Error("Download stopped. Check the command window and retry to resume.")
+        from MagicQuill import folder_paths
+        folder_paths.filename_list_cache.clear()
+        names = folder_paths.get_filename_list("checkpoints")
+        first = next((n for n in names if "realisticVision" in n), names[0] if names else None)
+        ENGINE.stage = "Download verified. Open Edit to continue."
+        return ENGINE.stage, gr.update(choices=names, value=first)
+    finally:
+        ENGINE.finish()
+
+
+def memory_mode(value):
+    if not ENGINE.lock.acquire(blocking=False):
+        raise gr.Error("Wait for the current job before changing memory mode.")
+    try:
+        ENGINE.release_models()
+        ENGINE.offload = bool(value)
+        return "Offload enabled." if value else "Automatic memory management enabled."
+    finally:
+        ENGINE.lock.release()
+
 CSS = (APP / "ui.css").read_text() + (APP / "mobile.css").read_text()
 JS = """() => {
  if(!window.ggfMagicQuillShortcut){
@@ -113,12 +148,16 @@ def build_ui():
         button_primary_text_color="#091425", button_primary_text_color_dark="#091425")
     with gr.Blocks(title="MagicQuill · Get Going Fast", css=CSS, js=JS, theme=theme) as ui:
         with gr.Column(elem_id="ggf-shell"):
-            gr.HTML('<div id="ggf-hero"><div class="kicker">GET GOING FAST · LOCAL AI</div><h1>MagicQuill</h1>'
-                '<p>Draw what you want to change. Edit on your PC or from your phone.</p><div class="links">'
-                '<a href="https://getgoingfast.pro/tools/magicquill/">Get Going Fast</a>'
-                '<a href="https://youtube.com/@TheAIHobbyGuy">The AI Hobby Guy</a></div></div>')
+            gr.HTML(f"""<header class="ggf3"><div><small>GET GOING FAST · LOCAL AI</small>
+                <h1>MagicQuill</h1><p>Paint over the part of your picture you want to change.</p>
+                <a href="https://getgoingfast.pro/tools/magicquill/" target="_blank" rel="noopener">GetGoingFast.pro ↗</a>
+                <a href="https://youtube.com/@TheAIHobbyGuy" target="_blank" rel="noopener">TheAIHobbyGuy ↗</a></div>
+                <strong>Your Time Is Limited.<br><span>Get Going Fast.</span></strong>
+                <img src="data:image/png;base64,{LOGO}" alt="Get Going Fast brain logo"></header>""")
             with gr.Tabs():
                 with gr.Tab("Edit"):
+                    if not default:
+                        gr.Markdown("**First use**  Open Settings and download the editor. No restart is required.")
                     gr.Markdown("Upload a picture, draw your change, and check the prompt below the canvas. "
                                 "Use the wand to turn automatic prompt suggestions on or off.")
                     editor = MagicQuill(theme="dark")
@@ -141,6 +180,14 @@ def build_ui():
                         sampler = gr.Dropdown(["euler", "euler_ancestral", "heun", "heunpp2", "dpm_2", "dpm_2_ancestral", "lms", "dpm_fast", "dpm_adaptive", "dpmpp_2s_ancestral", "dpmpp_sde", "dpmpp_sde_gpu", "dpmpp_2m", "dpmpp_2m_sde", "dpmpp_2m_sde_gpu", "dpmpp_3m_sde", "dpmpp_3m_sde_gpu", "ddpm", "lcm", "ddim", "uni_pc", "uni_pc_bh2"], value="euler_ancestral", label="Sampler")
                         scheduler = gr.Dropdown(["normal", "karras", "exponential", "sgm_uniform", "simple", "ddim_uniform"], value="karras", label="Scheduler")
                 with gr.Tab("Settings"):
+                    gr.Markdown("### Models on this PC\nChoose the editor to start. The optional prompt model reads drawings. "
+                                "The complete set includes four more base models. [Review model terms](https://huggingface.co/LiuZichen/MagicQuill-models) before downloading.")
+                    group = gr.Radio([("Editor · about 7.6 GB", "editor"), ("Prompt suggestions · about 16 GB", "suggestions"),
+                                      ("Complete set · about 34 GB", "all")], value="editor", label="Download and verify")
+                    download = gr.Button("Download models", variant="primary")
+                    status = gr.Markdown("Watch the command window for download progress.")
+                    low = gr.Checkbox(label="Lower GPU memory use · offload between edits", value=False)
+
                     gr.Markdown("### Use it from your phone\nChoose Wi-Fi for your network or a temporary link for access elsewhere. "
                                 "Save and restart the app. The PC runs the models and must stay on.")
                     mode = gr.Dropdown(list(MODES), value=next(k for k,v in MODES.items() if v == SETTINGS["mode"]), label="Phone access")
@@ -150,7 +197,7 @@ def build_ui():
                     saved = gr.Markdown()
                     links = gr.Markdown(phone_status(), elem_id="ggf-phone-status")
                     free = gr.Button("Release models / free GPU memory")
-                    free_note = gr.Markdown("Models are also released after each edit.")
+                    free_note = gr.Markdown("Release models to make room for another app.")
                     shutdown = gr.Button("Stop server")
                     confirm = gr.Button("Confirm stop · restart this app on the local PC to use it again", visible=False)
                     shutdown_note = gr.Markdown()
@@ -160,6 +207,8 @@ def build_ui():
         cancel.click(stop, outputs=state, queue=False)
         resolution.change(lambda v: setattr(ENGINE, "resolution", int(v)), resolution, queue=False)
         save_settings.click(save, [mode, user, password], saved, queue=False)
+        download.click(install_models, group, [status, model], api_name=False)
+        low.change(memory_mode, low, free_note, queue=False, api_name=False)
         free.click(release, outputs=free_note, queue=False)
         shutdown.click(lambda: gr.update(visible=True), outputs=confirm, queue=False)
         confirm.click(stop_server, outputs=shutdown_note, queue=False)

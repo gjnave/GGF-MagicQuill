@@ -11,10 +11,19 @@ APP = Path(__file__).resolve().parent
 
 def main():
     manifest = json.loads((APP / "model_manifest.json").read_text())
+    group = sys.argv[1] if len(sys.argv) > 1 else "all"
+    if group == "editor":
+        manifest = [m for m in manifest if m["path"].startswith(("checkpoints/SD1.5/realisticVision", "configs/", "controlnet/", "inpaint/brushnet/random", "preprocessor/"))]
+    elif group == "suggestions":
+        manifest = [m for m in manifest if m["path"].startswith(("llava-", "clip-vit-"))]
+    elif group != "all":
+        raise ValueError("Unknown download group")
     for index, item in enumerate(manifest, 1):
         target = APP / "models" / item["path"]
         print(f"[{index}/{len(manifest)}] {item['path']}", flush=True)
-        if not target.exists() or (item["sha256"] and target.stat().st_size != item["size"]):
+        if target.exists() and item["sha256"] and target.stat().st_size != item["size"]:
+            raise RuntimeError(f"Different file already exists at {target}. Preserved. Check it before proceeding.")
+        if not target.exists():
             staging = APP / "models/.downloads" / item["repo"].replace("/", "--")
             downloaded = Path(hf_hub_download(item["repo"], item["filename"],
                               revision=item["revision"], local_dir=staging))
@@ -32,9 +41,9 @@ def main():
             if digest.hexdigest() != item["sha256"]:
                 raise RuntimeError(f"Verification failed: {item['path']}. File preserved.")
     sys.argv = [sys.argv[0], str(APP)]
-    if configure():
+    if group != "editor" and configure():
         raise RuntimeError("Local model configuration failed.")
-    print("All MagicQuill models downloaded and verified.", flush=True)
+    print("Selected MagicQuill models downloaded and verified.", flush=True)
 
 
 if __name__ == "__main__":

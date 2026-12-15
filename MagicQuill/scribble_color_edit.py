@@ -10,7 +10,7 @@ from .brushnet_nodes import BrushNetLoader, BrushNet, BlendInpaint, get_files_wi
 from .comfyui_utils import CheckpointLoaderSimple, ControlNetLoader, ControlNetApplyAdvanced, CLIPTextEncode, KSampler, VAEDecode, GrowMask, PIDINET_Preprocessor, LineArt_Preprocessor, Color_Preprocessor
 
 class ScribbleColorEditModel():
-    def __init__(self):
+    def __init__(self, checkpoint=None):
         self.checkpoint_loader = CheckpointLoaderSimple()
         self.clip_text_encoder = CLIPTextEncode()
         self.mask_processor = GrowMask()
@@ -24,7 +24,7 @@ class ScribbleColorEditModel():
         self.ksampler = KSampler()
         self.vae_decoder = VAEDecode()
         self.blender = BlendInpaint()
-        self.ckpt_name = os.path.join("SD1.5", "realisticVisionV60B1_v51VAE.safetensors")
+        self.ckpt_name = checkpoint or os.path.join("SD1.5", "realisticVisionV60B1_v51VAE.safetensors")
         with torch.no_grad():
             self.model, self.clip, self.vae = self.checkpoint_loader.load_checkpoint(self.ckpt_name)
         self.load_models('SD1.5', 'float16')

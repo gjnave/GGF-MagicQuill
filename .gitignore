@@ -1,6 +1,6 @@
 .venv/
 venv/
-models/
+/models/
 outputs/
 jobs/
 runtime/

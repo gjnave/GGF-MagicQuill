@@ -8,7 +8,7 @@ remain available. Use the editor on the PC or control it from your phone.
 
 **[Get the member quick installer at Get Going Fast](https://getgoingfast.pro/tools/magicquill/)**
 
-The member download sets up the app and its models automatically. This source
+The member download opens the editor before model downloads. This source
 repository includes the files for a manual installation; the quick installer
 is supplied separately for members.
 
@@ -41,7 +41,7 @@ Use an NVIDIA GPU, a current driver, and enough disk space for approximately
    uv pip check --python .venv\Scripts\python.exe
    ```
 
-5. Download the model files into this app and configure the local vision encoder:
+5. For the complete model set, download the model files and configure the local vision encoder. Skip this step to choose individual downloads in Settings.
 
    ```bat
    .venv\Scripts\python.exe download_models.py
@@ -77,3 +77,7 @@ Original [MagicQuill](https://github.com/magic-quill/MagicQuill) is by its
 authors and carries the included CC BY-NC 4.0 license. LLaVA's Apache-2.0 license
 is retained in `MagicQuill/LLaVA/LICENSE`. Models download from the publishers'
 repositories under their respective terms; no weights are included here.
+
+## December 15 updates
+
+Restored the original Comfy autoencoder, added selectable downloads and a lower-memory option, and updated the editor controls. The editor alone uses about 7.6 GB. Prompt suggestions require the separate vision model. Existing license terms and attribution apply. See THIRD-PARTY-NOTICES.md.
